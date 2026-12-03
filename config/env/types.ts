@@ -6,6 +6,11 @@ export type Account = {
   userType: UserType;
   identifier: string;
   password: string;
+  /**
+   * Label of the login-type option to click on the login page, when the site has one and the default is
+   * not right for this account (e.g. a mobile option). Leave out to keep the page default.
+   */
+  loginType?: string;
   /** Reason this account is on hold (e.g. waiting on test data). Its cases are reported as BLOCKED. */
   blocked?: string;
   expected?: {

@@ -6,8 +6,8 @@ import { jwtClaims, type AttemptRole, type LoginResponse, type Scope } from './i
 export function verifyAttempt(t: Tenant, account: Account, roles: AttemptRole[]) {
   expect(roles.length, 'attempt must return at least one role (else UI shows login_no_roles_assigned)').toBeGreaterThan(0);
 
-  const userUuids = new Set(roles.map(r => r.attributes.user_uuid));
-  expect(userUuids.size, 'all roles must belong to the same user').toBe(1);
+  const userUuids = new Set(roles.map(r => r.attributes.user_uuid).filter(Boolean));
+  expect(userUuids.size, 'all roles must belong to the same user').toBeLessThanOrEqual(1);
 
   for (const r of roles) {
     const a = r.attributes;
@@ -34,7 +34,8 @@ export function verifyLogin(t: Tenant, account: Account, role: AttemptRole, scop
   const a = res.data.attributes;
   const tag = `${role.attributes.role_name}@${scope?.branch_name_en ?? 'no-branch'}`;
 
-  expect(res.data.id, `${tag}: user id`).toBe(role.attributes.user_uuid);
+  // user_uuid comes from /auth/attempt on production only; otherwise the JWT sub is the reference.
+  expect(res.data.id, `${tag}: user id`).toBe(role.attributes.user_uuid ?? jwtClaims(a.token).sub);
   expect(a.is_active, `${tag}: is_active`).toBe(true);
   expect(a.role_id, `${tag}: role_id`).toBe(role.id);
   expect(a.role_name, `${tag}: role_name`).toBe(role.attributes.role_name);
@@ -43,7 +44,7 @@ export function verifyLogin(t: Tenant, account: Account, role: AttemptRole, scop
 
   // Token claims must match what we chose, not just the response body.
   const c = jwtClaims(a.token);
-  expect.soft(c.sub, `${tag}: jwt.sub`).toBe(role.attributes.user_uuid);
+  expect.soft(c.sub, `${tag}: jwt.sub = user id`).toBe(res.data.id);
   expect.soft(c.role_uuid, `${tag}: jwt.role_uuid`).toBe(role.id);
   expect.soft(c.tenant_id, `${tag}: jwt.tenant_id`).toBe(t.tenantId);
   expect.soft(c.academic_year, `${tag}: jwt.academic_year`).toBe(a.current_academic_year);

@@ -23,6 +23,9 @@ export default defineConfig<{ tenantKey: string }>({
   // list output can contain typed passwords, URLs and tokens, so they are local-only.
   reporter: process.env.CI ? [summary] : [['list'], ['html', { open: 'never' }], summary],
   use: {
+    // Fail fast: a missing element or a stuck page fails its step in seconds, not after the whole test timeout.
+    actionTimeout: 20_000,
+    navigationTimeout: 45_000,
     // Traces/videos record typed passwords and tokens. Off unless debugging locally.
     trace,
     video: 'off',

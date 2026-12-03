@@ -13,7 +13,8 @@ export type AttemptRole = {
     display_name_en: string;
     display_name_ar: string;
     entry_point: string;
-    user_uuid: string;
+    /** Returned by production; missing on the testing API (observed 2026-12-04). */
+    user_uuid?: string;
     scopes: Scope[];
   };
 };

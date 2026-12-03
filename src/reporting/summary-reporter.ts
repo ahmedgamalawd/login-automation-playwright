@@ -107,10 +107,17 @@ export default class SummaryReporter implements Reporter {
       status = blocked ? 'BLOCKED' : 'SKIPPED';
       message = this.scrub(blocked ?? ann.find(a => a.type === 'skip')?.description ?? '');
     } else if (test.expectedStatus === 'failed') {
-      status = outcome === 'expected' ? 'KNOWN BUG' : 'FAILED';
-      message = outcome === 'expected'
-        ? errors.join('\n---\n')
-        : `Known bug looks FIXED (test passed): remove test.fail() for ${knownBug ?? 'this test'}`;
+      if (outcome === 'expected') {
+        status = 'KNOWN BUG';
+        message = errors.join('\n---\n');
+      } else if (result.status === 'passed') {
+        status = 'FAILED';
+        message = `Known bug looks FIXED (test passed): remove test.fail() for ${knownBug ?? 'this test'}`;
+      } else {
+        // timed out / interrupted: the bug check never ran, report the real error
+        status = 'FAILED';
+        message = errors.join('\n---\n') || `Test ${result.status}`;
+      }
     } else if (outcome === 'expected' || outcome === 'flaky') {
       status = 'PASSED';
     } else {

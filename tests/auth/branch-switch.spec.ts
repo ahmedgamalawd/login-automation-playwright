@@ -50,7 +50,7 @@ test('BRANCH-EMP-001 employee switches branch from the header: new token, header
       const claims = jwtClaims(attrs.token);
       expect.soft(claims.branch, 'new token is for the new branch').toBe(to.branch_uuid);
       expect.soft(claims.role_uuid, 'role unchanged').toBe(role.id);
-      expect.soft(claims.sub, 'same user').toBe(role.attributes.user_uuid);
+      expect.soft(claims.sub, 'same user').toBe(first.data.id);
       expect.soft(claims.tenant_id, 'same tenant').toBe(tenant.tenantId);
       expect.soft(attrs.token, 'a new token, not the old one').not.toBe(first.data.attributes.token);
       expect(Array.isArray(attrs.modules) && attrs.modules.length > 0, 'modules not empty').toBe(true);

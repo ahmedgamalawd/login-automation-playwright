@@ -83,9 +83,18 @@ its status code (plus the server error on 4xx/5xx), error message. URLs, identif
 | ⛔ BLOCKED | could not run: tenant has no secrets, no account of that user type, or the account is on hold |
 | ⏭️ SKIPPED | does not apply (e.g. no employee role with 2+ branches) |
 
-## Known bugs (2026-12-03)
-- **LOGIN-EMP-005**: `/auth/login` issues a token for a branch outside the role scope (even a non-existent branch uuid).
-- **LOGOUT-EMP-002 / PAR-002**: logout is client-side only (no request is sent). The server still accepts the old token.
+## Known bugs
+- **LOGIN-EMP-005** (production only): `/auth/login` issues a token for a branch outside the role scope (even a non-existent
+  branch uuid). Testing refuses it with 422 `branch_deleted` (2026-12-04), so the test is a normal pass there.
+- **LOGOUT-EMP-002 / PAR-002** (production + testing): logout is client-side only (no request is sent). The server still
+  accepts the old token.
+
+## Differences between sites (handled by the suite)
+- Login form: production has one "بيانات المستخدم" field; testing has a login-type choice (رقم الهوية / رقم جواز السفر).
+  Use `loginType` on an account to click another option (e.g. mobile).
+- `/auth/attempt` on testing does not return `user_uuid`; the JWT `sub` is used instead.
+- Roles without branches show no branch count on the picker and no branch/year dropdowns in the header.
+- Some roles get a second, HR-portal continue button on the picker; the suite uses the dashboard one.
 
 ## Modules check
 After the role/branch choice, `/auth/login` returns `modules[]` (`switch-branch` returns them too after a branch switch).

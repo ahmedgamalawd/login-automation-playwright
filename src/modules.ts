@@ -28,8 +28,9 @@ export const MODULE_ROUTES: Record<string, string[]> = {
   employee_chat_settings: ['/employee/general-system-setting/employee-communication-setting'],
   evaluation_results: ['/assessment-manager/evaluation-results'],
   evaluation_tasks: ['/evaluations-tasks'],
-  event_registrations: ['/employee/events/school-manager-dashboard'],
-  events: ['/employee/events/dashboard'],
+  // Confirmed 2026-12-04: admission_and_registration_manager has only event_registrations and sees /events/dashboard.
+  event_registrations: ['/employee/events/dashboard'],
+  events: ['/employee/events/school-manager-dashboard'],
   exam_committees: ['/certificates/exam-committees'],
   exam_controls: ['/certificates/exam-controls'],
   formative_test: ['/employee/formative-tesst'], // sic: the app's route is misspelled
@@ -50,7 +51,7 @@ export const MODULE_ROUTES: Record<string, string[]> = {
   student_moments: ['/employee/student-moments'],
   student_opening_balance: ['/employee/opening-balance-students'],
   students: ['/employee/students'],
-  subjects: ['/employee/subjects'],
+  subjects: ['/employee/subjects', '/certificates/subjects'], // employee roles / certificates_program_manager
   teacher_virtual_sessions_attendance: ['/employee/teacher_virtual_attendance'],
   teachers: ['/employee/teachers'],
   transportation_subscribed_students: ['/employee/transportation/students/subscribed'],
@@ -136,7 +137,11 @@ export async function verifyMenuMatchesModules(page: Page, locale: string, modul
   const itemToModules = new Map<string, string[]>();
   for (const [m, items] of Object.entries(map)) for (const i of items) itemToModules.set(i, [...(itemToModules.get(i) ?? []), m]);
 
-  const missing = modules.flatMap(m => (map[m] ?? []).filter(i => !shown.items.includes(i)).map(i => `${m} -> ${i}`));
+  // A module can link to a different page per role (e.g. subjects: /employee/... or /certificates/...),
+  // so it counts as shown when ANY of its known pages is in the menu.
+  const missing = modules
+    .filter(m => map[m]?.length && !map[m].some(i => shown.items.includes(i)))
+    .map(m => `${m} -> ${map[m].join(' or ')}`);
   const leaked = shown.items
     .filter(i => itemToModules.has(i) && !allowed.has(i))
     .map(i => `${i} (needs module ${itemToModules.get(i)!.join(' or ')})`);

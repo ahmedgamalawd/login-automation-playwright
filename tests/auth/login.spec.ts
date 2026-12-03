@@ -37,10 +37,13 @@ test('LOGIN-EMP-003 employee logs in with each assigned role and branch in the U
         const page = await ctx.newPage();
         const body = await uiLoginOk(page, tenant, a, role, scope);
         const { token, yearName, modules } = verifyLogin(tenant, a, role, scope, body);
-        // Header shows the chosen role, branch and academic year.
+        // Header shows the chosen role; branch-scoped roles also get branch + academic year dropdowns.
+        // Roles without branches (e.g. school_general_manager) show the role only (observed 2026-12-04).
         await expect(page.getByText(role.attributes.display_name_ar).first()).toBeVisible();
-        if (scope) await expect(page.getByText(scope.branch_name_ar).first()).toBeVisible();
-        if (yearName) await expect(page.getByText(yearName).first()).toBeVisible();
+        if (scope) {
+          await expect(page.getByText(scope.branch_name_ar).first()).toBeVisible();
+          if (yearName) await expect(page.getByText(yearName).first()).toBeVisible();
+        }
         await verifyMenuMatchesModules(page, tenant.locale, modules, caseName(role, scope));
         expect(await storedToken(page), 'app stores the new token').toBe(token);
       } finally {
@@ -56,12 +59,13 @@ test('LOGIN-EMP-004 role/branch picker shows exactly the roles and branches from
     const ctx = await browser.newContext({ locale: tenant.locale });
     try {
       const page = await ctx.newPage();
-      expect((await submitCredentials(page, tenant, a.identifier, a.password)).status()).toBe(200);
+      expect((await submitCredentials(page, tenant, a.identifier, a.password, a.loginType)).status()).toBe(200);
       await expect(sel.roleCards(page)).toHaveCount(roles.length);
       for (const r of roles) {
         const card = sel.roleCards(page).filter({ hasText: r.attributes.display_name_ar });
         await expect(card, `role card ${r.attributes.role_name}`).toHaveCount(1);
-        await expect(card).toContainText(String(r.attributes.scopes.length)); // "عدد الفروع : N"
+        // "عدد الفروع : N" is shown only for roles that have branches (testing, 2026-12-04)
+        if (r.attributes.scopes.length) await expect(card).toContainText(String(r.attributes.scopes.length));
       }
       if (roles.length === 1 && roles[0].attributes.scopes.length === 1) {
         await expect(sel.continueBtn(page), 'single option is pre-selected').toBeEnabled();
@@ -74,11 +78,13 @@ test('LOGIN-EMP-004 role/branch picker shows exactly the roles and branches from
   });
 });
 
-test('LOGIN-EMP-005 server refuses a branch outside the role scope', {
-  tag: ['@employee', '@api', '@security'],
-  annotation: { type: 'known-bug', description: 'TICKET-TBD: out-of-scope branch — /auth/login issues a token for a branch the role is not scoped to' },
-}, async ({ tenant, request }) => {
-  test.fail(); // Known bug. If this shows "unexpectedly passed", the bug is fixed: remove test.fail().
+test('LOGIN-EMP-005 server refuses a branch outside the role scope', { tag: ['@employee', '@api', '@security'] }, async ({ tenant, request }) => {
+  // Known bug on production only (testing refuses with 422 branch_deleted, 2026-12-04).
+  // If production shows "known bug looks FIXED", remove this block.
+  if (tenant.env === 'production') {
+    test.info().annotations.push({ type: 'known-bug', description: 'TICKET-TBD: out-of-scope branch — /auth/login issues a token for a branch the role is not scoped to (production)' });
+    test.fail();
+  }
   const foreign = ['00000000-0000-4000-8000-000000000000', ...(tenant.outOfScopeBranchUuid ? [tenant.outOfScopeBranchUuid] : [])];
   const cases: { a: (typeof tenant.accounts)[number]; branch: string; role: Awaited<ReturnType<typeof rolesOf>>[number] }[] = [];
   for (const a of usersOf(tenant, 'employee')) {
@@ -125,7 +131,7 @@ test('LOGIN-EMP-007 wrong password is rejected and returns no roles (API)', { ta
 
 test('LOGIN-EMP-008 wrong password stays on the login page (UI)', { tag: ['@employee', '@ui'] }, async ({ tenant, page }) => {
   const a = usersOf(tenant, 'employee')[0];
-  const res = await submitCredentials(page, tenant, a.identifier, a.password + '_wrong');
+  const res = await submitCredentials(page, tenant, a.identifier, a.password + '_wrong', a.loginType);
   expect(res.status()).toBeGreaterThanOrEqual(400);
   await expect(page).toHaveURL(/\/user\/login/);
   await expect(sel.roleCards(page)).toHaveCount(0);

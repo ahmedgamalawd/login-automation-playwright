@@ -74,12 +74,18 @@ export async function eachCase<T>(items: T[], title: (item: T) => string, fn: (i
  * ids, so these rely on placeholders and CSS classes. Ask the frontend team for data-testid.
  */
 export const sel = {
-  identifier: (p: Page) => p.getByPlaceholder('بيانات المستخدم'),
+  // Placeholder differs per site ("بيانات المستخدم" on production, "رقم الهوية" on testing), so take the first
+  // visible text-like input of the login form.
+  identifier: (p: Page) => p.locator('form input:is([type=text],[type=tel],[type=email],[type=number],:not([type])):visible').first(),
+  /** Login-type radio label on sites that have one (testing: "رقم الهوية" / "رقم جواز السفر"). */
+  loginType: (p: Page, label: string) => p.locator('form label').filter({ hasText: label }).first(),
   password: (p: Page) => p.getByPlaceholder('كلمة المرور'),
   submit: (p: Page) => p.locator('button[type=submit]'),
   roleCards: (p: Page) => p.locator('.role-card'),
   branchCards: (p: Page) => p.locator('.branch-card-horizontal'),
-  continueBtn: (p: Page) => p.locator('.continue-btn'),
+  // "الانتقال إلى لوحة التحكم". Some roles (e.g. account_manager_employee on testing) also get an HR-portal
+  // button with the same class ("الانتقال إلى لوحة الموارد البشرية", .hr-portal-btn), so exclude it.
+  continueBtn: (p: Page) => p.locator('.continue-btn:not(.hr-portal-btn)'),
   /** Header dropdowns: role, branch, academic year (vue-select). */
   headerSelects: (p: Page) => p.locator('nav.navbar .v-select'),
   headerSelected: (p: Page) => p.locator('nav.navbar .vs__selected'),
@@ -101,8 +107,9 @@ export async function recordResponse(res: Response, note: string) {
 }
 
 /** Fill the login form and submit; returns the /auth/attempt response. */
-export async function submitCredentials(page: Page, t: Tenant, identifier: string, password: string) {
+export async function submitCredentials(page: Page, t: Tenant, identifier: string, password: string, loginType?: string) {
   await page.goto(loginUrl(t));
+  if (loginType) await sel.loginType(page, loginType).click();
   await sel.identifier(page).fill(identifier);
   await sel.password(page).fill(password);
   const [res] = await Promise.all([page.waitForResponse(r => isAttempt(r.url())), sel.submit(page).click()]);
@@ -118,7 +125,7 @@ export async function uiLogin(page: Page, t: Tenant, a: Account, role: AttemptRo
   const logins: Response[] = [];
   page.on('response', r => { if (isLogin(r.url())) logins.push(r); });
 
-  await submitCredentials(page, t, a.identifier, a.password);
+  await submitCredentials(page, t, a.identifier, a.password, a.loginType);
   const picker = sel.roleCards(page).first();
   await Promise.race([
     picker.waitFor({ state: 'visible', timeout: 30_000 }),
