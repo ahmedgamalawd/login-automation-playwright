@@ -1,0 +1,82 @@
+name: Login automation
+
+on:
+  schedule:
+    # 09:00 Cairo time, Sunday–Thursday. GitHub cron runs in UTC.
+    # Cairo winter time (UTC+2) -> '0 7 * * 0-4'.
+    # !! During Egypt summer time (UTC+3) change this to '0 6 * * 0-4'.
+    # Scheduled runs always target the testing environment (production is manual only).
+    - cron: '0 7 * * 0-4'
+  workflow_dispatch:
+    inputs:
+      env:
+        description: Environment
+        type: choice
+        options: [testing, production]
+        default: testing
+      tenant:
+        description: Tenant key(s) from config/env/<env>.ts, comma separated. Empty = all tenants.
+        type: string
+        default: ''
+      grep:
+        description: Optional filter, e.g. @smoke, @employee or LOGIN-EMP-003
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: login-automation-${{ inputs.env || 'testing' }}
+  cancel-in-progress: false # one run at a time per environment
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CI: 'true'
+      ENV: ${{ inputs.env || 'testing' }}
+      TENANT: ${{ inputs.tenant || '' }}
+      GREP: ${{ inputs.grep || '' }}
+      PW_TRACE: 'off' # traces record typed passwords and tokens
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npx playwright install --with-deps chromium
+
+      - name: Mask every value inside the secrets JSON
+        env:
+          SECRETS_JSON: ${{ (inputs.env || 'testing') == 'production' && secrets.SECRETS_PRODUCTION || secrets.SECRETS_TESTING }}
+        run: |
+          test -n "$SECRETS_JSON" || echo "::warning::No SECRETS_$(echo "$ENV" | tr a-z A-Z) secret: every tenant will be reported as BLOCKED"
+          node scripts/mask-secrets.mjs
+
+      - name: Run tests
+        id: tests
+        env:
+          SECRETS_JSON: ${{ (inputs.env || 'testing') == 'production' && secrets.SECRETS_PRODUCTION || secrets.SECRETS_TESTING }}
+        run: npx playwright test ${GREP:+--grep "$GREP"}
+
+      - name: Slack alert on failure
+        if: always()
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        run: node scripts/notify-slack.mjs reports/summary.json
+
+      # Only the scrubbed summary is uploaded. Playwright's own HTML report and traces can contain typed
+      # passwords, URLs and tokens, and artifacts of a public repo can be downloaded by anyone.
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: login-report-${{ inputs.env || 'testing' }}-${{ github.run_number }}
+          path: reports/
+          retention-days: 14

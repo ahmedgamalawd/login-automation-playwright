@@ -1,0 +1,22 @@
+# dependencies / build output
+node_modules/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+reports/
+
+# secrets: never commit
+.env
+.env.*
+!.env.example
+secrets/*
+!secrets/example.json
+accounts*.json
+*.local.json
+.auth/
+storage-state*.json
+*storageState*.json
+test-accounts*
+*.pem
+*.key
